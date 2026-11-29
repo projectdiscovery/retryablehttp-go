@@ -4,8 +4,8 @@ go 1.26.0
 
 require (
 	github.com/julienschmidt/httprouter v1.3.0
-	github.com/projectdiscovery/fastdialer v0.6.3
-	github.com/projectdiscovery/utils v0.11.15
+	github.com/projectdiscovery/fastdialer v0.6.5
+	github.com/projectdiscovery/utils v0.11.17
 	github.com/stretchr/testify v1.12.1
 	golang.org/x/net v0.60.0
 )
@@ -27,9 +27,9 @@ require (
 	github.com/miekg/dns v1.1.62 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
 	github.com/projectdiscovery/blackrock v0.0.4 // indirect
-	github.com/projectdiscovery/hmap v0.0.105 // indirect
-	github.com/projectdiscovery/networkpolicy v0.1.59 // indirect
-	github.com/projectdiscovery/retryabledns v1.0.119 // indirect
+	github.com/projectdiscovery/hmap v0.0.106 // indirect
+	github.com/projectdiscovery/networkpolicy v0.1.60 // indirect
+	github.com/projectdiscovery/retryabledns v1.0.121 // indirect
 	github.com/refraction-networking/utls v1.8.2 // indirect
 	github.com/saintfish/chardet v0.0.0-20230101081208-5e3ef4b5456d // indirect
 	github.com/syndtr/goleveldb v1.0.0 // indirect
