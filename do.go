@@ -131,10 +131,15 @@ retryLoop:
 
 	// By default, we close the response body and return an error without
 	// returning the response
+	var status string
 	if resp != nil {
+		status = resp.Status
 		_ = resp.Body.Close()
 	}
 	c.closeIdleConnections()
+	if err == nil {
+		return nil, fmt.Errorf("%s %s giving up after %d attempts: last response %s", req.Method, req.URL, retryMax+1, status)
+	}
 	return nil, fmt.Errorf("%s %s giving up after %d attempts: %w", req.Method, req.URL, retryMax+1, err)
 }
 
