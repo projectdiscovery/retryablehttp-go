@@ -129,10 +129,12 @@ func ExponentialJitterBackoff() func(min, max time.Duration, attemptNum int, res
 
 		mult = mult + jitter
 
-		sleep := time.Duration(mult)
-		if sleep > max {
-			sleep = max
+		// a large attempt number overflows int64 when converted to a Duration
+		// and would come out negative, so compare as floats first
+		if !(mult < float64(max)) {
+			return max
 		}
+		sleep := time.Duration(mult)
 
 		return sleep
 	}
