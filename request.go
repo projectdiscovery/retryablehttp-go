@@ -179,14 +179,15 @@ func (r *Request) SetBodyStream(bodyStream io.Reader, bodySize int64) error {
 
 	r.SetBodyReader(bodyReader)
 
-	// If bodySize is provided, use it as ContentLength
+	length, err := getLength(bodyReader)
 	if bodySize >= 0 {
+		if err == nil && length < bodySize {
+			return io.ErrUnexpectedEOF
+		}
 		r.ContentLength = bodySize
 		return nil
 	}
 
-	// Otherwise, calculate the length by reading the body
-	length, err := getLength(bodyReader)
 	if err == nil {
 		r.ContentLength = length
 	} else {
