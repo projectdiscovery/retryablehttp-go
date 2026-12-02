@@ -189,3 +189,29 @@ type timeoutErrorTransport struct {
 func (rt timeoutErrorTransport) RoundTrip(_ *http.Request) (*http.Response, error) {
 	return nil, rt.err
 }
+
+// TestDoGivingUpNamesLastStatus covers a CheckRetry that keeps retrying a 5xx
+// response: no transport error exists at that point, so the "giving up" message
+// has to name the status instead of wrapping a nil error.
+func TestDoGivingUpNamesLastStatus(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer srv.Close()
+
+	client := NewClient(Options{
+		RetryWaitMin: time.Millisecond,
+		RetryWaitMax: time.Millisecond,
+		RetryMax:     1,
+		CheckRetry: func(_ context.Context, resp *http.Response, err error) (bool, error) {
+			return err != nil || resp.StatusCode >= http.StatusInternalServerError, nil
+		},
+	})
+
+	resp, err := client.Get(srv.URL)
+	require.Nil(t, resp)
+	require.Error(t, err)
+	require.NotContains(t, err.Error(), "%!w")
+	require.Contains(t, err.Error(), "giving up after 2 attempts")
+	require.Contains(t, err.Error(), "503")
+}
