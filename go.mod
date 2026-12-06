@@ -27,7 +27,7 @@ require (
 	github.com/miekg/dns v1.1.62 // indirect
 	github.com/pkg/errors v0.9.1 // indirect
 	github.com/projectdiscovery/blackrock v0.0.4 // indirect
-	github.com/projectdiscovery/hmap v0.0.106 // indirect
+	github.com/projectdiscovery/hmap v0.0.107 // indirect
 	github.com/projectdiscovery/networkpolicy v0.1.60 // indirect
 	github.com/projectdiscovery/retryabledns v1.0.121 // indirect
 	github.com/refraction-networking/utls v1.8.2 // indirect
