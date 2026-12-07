@@ -43,6 +43,10 @@ func (c *Client) Do(req *Request) (*http.Response, error) {
 		}
 	}
 
+	// attempts counts the requests sent. The overall timeout can end the loop
+	// before retryMax is reached, so it can be lower than retryMax+1.
+	attempts := 0
+
 retryLoop:
 	for i := 0; ; i++ {
 		// request body can be read multiple times
@@ -55,6 +59,7 @@ retryLoop:
 			c.wrapContextWithTrace(req)
 		}
 
+		attempts++
 		resp, err = c.send(c.HTTPClient, req)
 
 		// Check if we should continue with retries.
@@ -126,7 +131,7 @@ retryLoop:
 
 	if c.ErrorHandler != nil {
 		c.closeIdleConnections()
-		return c.ErrorHandler(resp, err, retryMax+1)
+		return c.ErrorHandler(resp, err, attempts)
 	}
 
 	// By default, we close the response body and return an error without
@@ -138,9 +143,9 @@ retryLoop:
 	}
 	c.closeIdleConnections()
 	if err == nil {
-		return nil, fmt.Errorf("%s %s giving up after %d attempts: last response %s", req.Method, req.URL, retryMax+1, status)
+		return nil, fmt.Errorf("%s %s giving up after %d attempts: last response %s", req.Method, req.URL, attempts, status)
 	}
-	return nil, fmt.Errorf("%s %s giving up after %d attempts: %w", req.Method, req.URL, retryMax+1, err)
+	return nil, fmt.Errorf("%s %s giving up after %d attempts: %w", req.Method, req.URL, attempts, err)
 }
 
 // send makes one attempt at req using hc. With digest auth, the attempt sends a

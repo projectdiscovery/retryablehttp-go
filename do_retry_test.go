@@ -150,10 +150,12 @@ func TestDoMainTimeoutError(t *testing.T) {
 
 			handlerCalled := false
 			var handlerErr error
+			handlerTries := 0
 			if tt.handler {
-				client.ErrorHandler = func(resp *http.Response, err error, _ int) (*http.Response, error) {
+				client.ErrorHandler = func(resp *http.Response, err error, numTries int) (*http.Response, error) {
 					handlerCalled = true
 					handlerErr = err
+					handlerTries = numTries
 					return PassthroughErrorHandler(resp, err, 0)
 				}
 			}
@@ -177,6 +179,9 @@ func TestDoMainTimeoutError(t *testing.T) {
 			if tt.handler {
 				require.True(t, handlerCalled)
 				require.ErrorIs(t, handlerErr, wantErr)
+				require.Equal(t, attempts, handlerTries)
+			} else {
+				require.Contains(t, err.Error(), "giving up after 1 attempts")
 			}
 		})
 	}
