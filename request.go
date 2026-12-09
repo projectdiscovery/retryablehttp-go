@@ -177,13 +177,16 @@ func (r *Request) SetBodyStream(bodyStream io.Reader, bodySize int64) error {
 		return err
 	}
 
+	length, err := getLength(bodyReader)
+	if bodySize >= 0 && err == nil && length < bodySize {
+		// fail without installing the body, so the request is not left
+		// half-configured (Body set, ContentLength unset)
+		return io.ErrUnexpectedEOF
+	}
+
 	r.SetBodyReader(bodyReader)
 
-	length, err := getLength(bodyReader)
 	if bodySize >= 0 {
-		if err == nil && length < bodySize {
-			return io.ErrUnexpectedEOF
-		}
 		r.ContentLength = bodySize
 		return nil
 	}

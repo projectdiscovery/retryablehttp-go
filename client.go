@@ -148,7 +148,9 @@ func NewClient(options Options) *Client {
 
 	// if necessary adjusts per-request timeout proportionally to general timeout (30%)
 	if options.Timeout > time.Second*15 && options.RetryMax > 1 && !options.NoAdjustTimeout {
-		httpclient.Timeout = time.Duration(options.Timeout.Seconds()*0.3) * time.Second
+		adjusted := time.Duration(options.Timeout.Seconds()*0.3) * time.Second
+		httpclient.Timeout = adjusted
+		httpclient2.Timeout = adjusted
 	}
 
 	c := &Client{
@@ -174,7 +176,7 @@ func NewWithHTTPClient(client *http.Client, options Options) *Client {
 //  1. If the http.Client has settings that require us to do so.
 //  2. The user has enabled it by default, in which case we have nothing to do.
 func (c *Client) setKillIdleConnections() {
-	if c.HTTPClient != nil || !c.options.KillIdleConn {
+	if c.HTTPClient != nil && !c.options.KillIdleConn {
 		if b, ok := c.HTTPClient.Transport.(*http.Transport); ok {
 			c.options.KillIdleConn = b.DisableKeepAlives || b.MaxConnsPerHost < 0
 		}
