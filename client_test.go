@@ -570,6 +570,7 @@ func TestWrapTransport_CustomClientNilTransport(t *testing.T) {
 	require.Len(t, bases, 2)
 	require.NotNil(t, bases[0], "HTTPClient: WrapTransport got a nil transport")
 	require.NotNil(t, bases[1], "HTTPClient2: WrapTransport got a nil transport")
+	require.NotSame(t, http.DefaultTransport, bases[0], "HTTPClient: WrapTransport got the shared http.DefaultTransport")
 
 	req, err := NewRequest("GET", testServerURL+"/foo", nil)
 	require.NoError(t, err)

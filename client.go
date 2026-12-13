@@ -123,11 +123,15 @@ func NewClient(options Options) *Client {
 
 	// Apply transport wrapper if provided
 	if options.WrapTransport != nil {
-		// A nil Transport means http.DefaultTransport, so hand that to the
-		// wrapper rather than nil, as newHTTP2Client does for its copy.
+		// A nil Transport means http.DefaultTransport. Hand the wrapper a clone
+		// of it, as newHTTP2Client does, so a wrapper that changes the transport
+		// it gets does not change it for the whole process.
 		rt := httpclient.Transport
 		if rt == nil {
 			rt = http.DefaultTransport
+			if t, ok := rt.(*http.Transport); ok {
+				rt = t.Clone()
+			}
 		}
 		httpclient.Transport = options.WrapTransport(rt)
 		httpclient2.Transport = options.WrapTransport(httpclient2.Transport)
