@@ -93,6 +93,7 @@ func newHTTP2Client(client *http.Client) (*http.Client, error) {
 	}
 	transport, ok := rt.(*http.Transport)
 	if !ok {
+		c.Transport = rt
 		return &c, nil
 	}
 

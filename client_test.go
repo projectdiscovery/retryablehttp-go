@@ -549,6 +549,64 @@ func TestWrapTransport_Nil(t *testing.T) {
 	require.True(t, isDefault, "Should use default http.Transport when WrapTransport is nil")
 }
 
+// TestWrapTransport_CustomClientNilTransport tests that WrapTransport gets the
+// transport a custom http.Client with a nil Transport uses, not nil
+func TestWrapTransport_CustomClientNilTransport(t *testing.T) {
+	var bases []http.RoundTripper
+
+	options := Options{
+		RetryWaitMin: 10 * time.Millisecond,
+		RetryWaitMax: 50 * time.Millisecond,
+		RetryMax:     2,
+		HttpClient:   &http.Client{},
+		WrapTransport: func(rt http.RoundTripper) http.RoundTripper {
+			bases = append(bases, rt)
+			return &testTransportWrapper{base: rt}
+		},
+	}
+
+	client := NewClient(options)
+	require.NotNil(t, client)
+	require.Len(t, bases, 2)
+	require.NotNil(t, bases[0], "HTTPClient: WrapTransport got a nil transport")
+	require.NotNil(t, bases[1], "HTTPClient2: WrapTransport got a nil transport")
+	require.NotSame(t, http.DefaultTransport, bases[0], "HTTPClient: WrapTransport got the shared http.DefaultTransport")
+
+	req, err := NewRequest("GET", testServerURL+"/foo", nil)
+	require.NoError(t, err)
+
+	resp, err := client.Do(req)
+	require.NoError(t, err)
+	require.NotNil(t, resp)
+	defer func() { _ = resp.Body.Close() }()
+}
+
+// TestWrapTransport_CustomClientNilTransportCustomDefault tests that both
+// WrapTransport calls get a custom http.DefaultTransport when the client's
+// Transport is nil and the default is not an *http.Transport.
+func TestWrapTransport_CustomClientNilTransportCustomDefault(t *testing.T) {
+	original := http.DefaultTransport
+	custom := &testTransportWrapper{}
+	http.DefaultTransport = custom
+	t.Cleanup(func() { http.DefaultTransport = original })
+
+	var bases []http.RoundTripper
+	client := NewClient(Options{
+		RetryWaitMin: 10 * time.Millisecond,
+		RetryWaitMax: 50 * time.Millisecond,
+		RetryMax:     2,
+		HttpClient:   &http.Client{},
+		WrapTransport: func(rt http.RoundTripper) http.RoundTripper {
+			bases = append(bases, rt)
+			return rt
+		},
+	})
+	require.NotNil(t, client)
+	require.Len(t, bases, 2)
+	require.Same(t, custom, bases[0], "HTTPClient: WrapTransport should get the custom default transport")
+	require.Same(t, custom, bases[1], "HTTPClient2: WrapTransport should get the custom default transport")
+}
+
 // testTransportWrapper is a test helper that wraps an http.RoundTripper
 type testTransportWrapper struct {
 	base      http.RoundTripper
