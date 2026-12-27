@@ -51,7 +51,7 @@ func TestConnectionReuse(t *testing.T) {
 			for i := 0; i < 20; i++ {
 				req, err := retryablehttp.NewRequest("GET", ts.URL, nil)
 				require.Nil(t, err)
-				req.WithContext(httptrace.WithClientTrace(req.Context(), trace))
+				req = req.WithContext(httptrace.WithClientTrace(req.Context(), trace))
 				resp, err := client.Do(req)
 				require.Nil(t, err)
 				_, _ = io.Copy(io.Discard, resp.Body)

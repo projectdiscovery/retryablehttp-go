@@ -79,11 +79,18 @@ type ResponseLogHook func(*http.Response)
 // attempted. If overriding this, be sure to close the body if needed.
 type ErrorHandler func(resp *http.Response, err error, numTries int) (*http.Response, error)
 
-// WithContext returns wrapped Request with a shallow copy of underlying *http.Request
-// with its context changed to ctx. The provided ctx must be non-nil.
+// WithContext returns a shallow copy of r with its context changed to ctx,
+// like http.Request.WithContext. The original request is left untouched, so
+// deriving a request with a per-attempt context does not change (or cancel)
+// the base request. The provided ctx must be non-nil.
 func (r *Request) WithContext(ctx context.Context) *Request {
-	r.Request = r.Request.WithContext(ctx)
-	return r
+	return &Request{
+		Request:   r.Request.WithContext(ctx),
+		URL:       r.URL,
+		Metrics:   r.Metrics,
+		Auth:      r.Auth,
+		TraceInfo: r.TraceInfo,
+	}
 }
 
 // BodyBytes allows accessing the request body. It is an analogue to
