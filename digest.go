@@ -70,7 +70,7 @@ func newDigestChallenge(p map[string]string) (digestChallenge, bool) {
 	}
 
 	if qop, ok := p["qop"]; ok {
-		offered := strings.FieldsFunc(qop, func(r rune) bool { return r == ',' || r == ' ' })
+		offered := strings.FieldsFunc(strings.ToLower(qop), func(r rune) bool { return r == ',' || r == ' ' })
 		switch {
 		case slices.Contains(offered, "auth"):
 			c.qop = "auth"
