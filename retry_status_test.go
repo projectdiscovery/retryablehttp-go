@@ -186,3 +186,47 @@ func TestRetryAfterParsesDatesAndIgnoresJunk(t *testing.T) {
 		t.Fatalf("nil response wait = %v, want the wrapped backoff", got)
 	}
 }
+
+// End to end: the wait between the two attempts comes from the header and not
+// from the wrapped backoff. The cap keeps the test fast; the same path with a
+// larger cap waits the full Retry-After (measured: 1 s for "Retry-After: 1").
+func TestRetryAfterIsHonouredEndToEnd(t *testing.T) {
+	var attempts int32
+	var gap time.Duration
+	var first time.Time
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if atomic.AddInt32(&attempts, 1) == 1 {
+			first = time.Now()
+			w.Header().Set("Retry-After", "5")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		gap = time.Since(first)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	c := newClient(t, retryablehttp.Options{
+		RetryMax: 1, RetryWaitMin: time.Millisecond, RetryWaitMax: time.Millisecond,
+		CheckRetry: retryablehttp.RetryStatusPolicy(http.StatusTooManyRequests),
+		Backoff:    retryablehttp.RetryAfterBackoff(retryablehttp.DefaultBackoff(), 150*time.Millisecond),
+	})
+	req, err := retryablehttp.NewRequest("GET", srv.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := c.Do(req)
+	if err != nil {
+		t.Fatalf("do: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("final status = %d, want 200 after the retry", resp.StatusCode)
+	}
+	if got := atomic.LoadInt32(&attempts); got != 2 {
+		t.Fatalf("attempts = %d, want 2", got)
+	}
+	if gap < 100*time.Millisecond {
+		t.Fatalf("waited %v between attempts; the header asked for 5s capped at 150ms, so the wrapped 1ms backoff was used instead", gap)
+	}
+}
