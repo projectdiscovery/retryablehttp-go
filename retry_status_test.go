@@ -47,7 +47,7 @@ func TestRetryStatusPolicyRetriesOnlyNamedStatuses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a retried 503 should end in the 200: %v", err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if got := atomic.LoadInt32(&attempts); got != 2 {
 		t.Fatalf("attempts = %d, want 2 (503 retried, then 200)", got)
 	}
@@ -61,7 +61,7 @@ func TestRetryStatusPolicyRetriesOnlyNamedStatuses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("an unlisted 404 should come back without an error: %v", err)
 	}
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404", resp.StatusCode)
 	}
@@ -80,7 +80,7 @@ func TestRetryStatusPolicyKeepsTransportErrorRetries(t *testing.T) {
 				t.Fatal("no hijacker")
 			}
 			conn, _, _ := hj.Hijack()
-			conn.Close()
+			_ = conn.Close()
 			return
 		}
 		w.WriteHeader(http.StatusOK)
@@ -99,7 +99,7 @@ func TestRetryStatusPolicyKeepsTransportErrorRetries(t *testing.T) {
 	if err != nil {
 		t.Fatalf("a dropped connection should still be retried: %v", err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if got := atomic.LoadInt32(&attempts); got != 2 {
 		t.Fatalf("attempts = %d, want 2", got)
 	}
@@ -132,7 +132,7 @@ func TestRetriedStatusResendsTheBody(t *testing.T) {
 	if err != nil {
 		t.Fatalf("do: %v", err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if secondBody != "payload-body" {
 		t.Fatalf("second attempt body = %q, want the full payload", secondBody)
 	}
@@ -219,7 +219,7 @@ func TestRetryAfterIsHonouredEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("do: %v", err)
 	}
-	resp.Body.Close()
+	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("final status = %d, want 200 after the retry", resp.StatusCode)
 	}
