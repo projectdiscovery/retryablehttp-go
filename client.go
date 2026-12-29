@@ -109,6 +109,12 @@ func NewClient(options Options) *Client {
 		httpclient = DefaultPooledClient()
 	}
 
+	// No credential follows a redirect that leaves TLS. net/http drops
+	// Authorization and Cookie when the domain changes and nothing when only the
+	// scheme does, so a same-host https -> http hop would carry them in clear.
+	// The caller's own policy still runs, after the strip.
+	httpclient.CheckRedirect = RedirectPolicy(httpclient.CheckRedirect)
+
 	if options.HttpClient == nil && options.TLSSessionCacheSize > 0 {
 		applyTLSSessionCache(httpclient, options.TLSSessionCacheSize)
 	}
