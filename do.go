@@ -99,6 +99,16 @@ retryLoop:
 			break
 		}
 
+		// A body that cannot be read again would go out empty on the next
+		// attempt, which is a different request sent without saying so. Only a
+		// body that carries GetBody, or one that resets itself when it is
+		// closed, can be replayed, and the request setters this package provides
+		// all set GetBody.
+		if req.Body != nil && req.Body != http.NoBody && req.GetBody == nil {
+			c.closeIdleConnections()
+			return nil, fmt.Errorf("%s %s: cannot retry: the request body was already sent and cannot be read again", req.Method, req.URL)
+		}
+
 		// Increment the retries counter as we are going to do one more retry
 		req.Metrics.Retries++
 
