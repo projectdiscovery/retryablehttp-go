@@ -6,15 +6,15 @@ import (
 )
 
 // RedirectPolicy returns a redirect policy that removes every credential from a
-// hop that leaves TLS, then runs next, which may be nil.
+// chain that has left TLS, then runs next, which may be nil.
 //
 // net/http drops Authorization, WWW-Authenticate and Cookie when the domain
 // changes and nothing when only the scheme does, so a redirect from https to
 // plain http on the same host carries the credentials in clear: the request
 // line and every header after it travel unprotected. A hop to plain http from a
-// chain that was ever on https is treated as a downgrade for the rest of the
-// chain, because a later hop that comes from a plain connection has not made
-// the credentials safe to attach again.
+// chain that was ever on https is a downgrade for the rest of the chain,
+// including a later hop that is back on TLS: a plaintext response chose where
+// the chain went and can point at another TLS endpoint on the same hostname.
 func RedirectPolicy(next func(*http.Request, []*http.Request) error) func(*http.Request, []*http.Request) error {
 	return func(req *http.Request, via []*http.Request) error {
 		StripCredentialsOnDowngrade(req, via)
@@ -31,10 +31,7 @@ func RedirectPolicy(next func(*http.Request, []*http.Request) error) func(*http.
 // carries none stays, and so does a Host line, which names the target rather
 // than authenticating to it.
 func StripCredentialsOnDowngrade(req *http.Request, via []*http.Request) {
-	if req == nil || req.URL == nil || !strings.EqualFold(req.URL.Scheme, "http") {
-		return
-	}
-	if !chainLeftTLS(via) {
+	if req == nil || req.URL == nil || !chainLeftTLS(req, via) {
 		return
 	}
 	for key := range req.Header {
@@ -46,14 +43,26 @@ func StripCredentialsOnDowngrade(req *http.Request, via []*http.Request) {
 	}
 }
 
-// chainLeftTLS reports whether any hop of the chain was on https.
-func chainLeftTLS(via []*http.Request) bool {
+// chainLeftTLS reports whether the chain has been through a plaintext hop after
+// an https one, counting the hop being prepared. A chain that starts on plain
+// http is untouched until it reaches TLS and leaves it; once it has left, it has
+// left for good, because the plaintext response chose where the chain went and
+// can point at another TLS endpoint on the same hostname.
+func chainLeftTLS(req *http.Request, via []*http.Request) bool {
+	sawTLS := false
 	for _, hop := range via {
-		if hop != nil && hop.URL != nil && strings.EqualFold(hop.URL.Scheme, "https") {
+		if hop == nil || hop.URL == nil {
+			continue
+		}
+		if strings.EqualFold(hop.URL.Scheme, "https") {
+			sawTLS = true
+			continue
+		}
+		if sawTLS && strings.EqualFold(hop.URL.Scheme, "http") {
 			return true
 		}
 	}
-	return false
+	return sawTLS && req.URL != nil && strings.EqualFold(req.URL.Scheme, "http")
 }
 
 // credentialHeaderNames are the header names that carry a credential whatever

@@ -134,3 +134,33 @@ func TestRedirectPolicyRunsTheCallersPolicyAfterTheStrip(t *testing.T) {
 	require.Nil(t, seen(), "the caller's policy stopped the redirect")
 	require.Equal(t, http.StatusFound, resp.StatusCode, "the redirecting response is returned")
 }
+
+// The rule holds after the chain returns to TLS: a plaintext response chose
+// where the chain went, so it can point at another TLS endpoint on the same
+// hostname that it controls, and the credentials stay off.
+func TestRedirectDowngradeHoldsWhenTheChainReturnsToTLS(t *testing.T) {
+	var seen http.Header
+	destination := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = r.Header.Clone()
+		_, _ = w.Write([]byte("ok"))
+	}))
+	defer destination.Close()
+
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, destination.URL, http.StatusFound)
+	}))
+	defer plain.Close()
+
+	origin := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, plain.URL, http.StatusFound)
+	}))
+	defer origin.Close()
+
+	resp, err := insecureClient(nil).Do(credentialRequest(t, origin.URL))
+	require.NoError(t, err)
+	_ = resp.Body.Close()
+
+	require.Empty(t, seen.Get("Authorization"), "the authorization header came back on the TLS hop after a plaintext one")
+	require.Empty(t, seen.Get("X-Api-Key"), "the api key came back on the TLS hop after a plaintext one")
+	require.Equal(t, "trace-1", seen.Get("X-Trace-Id"), "a header that carries no credential stays")
+}
