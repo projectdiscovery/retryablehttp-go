@@ -2,7 +2,6 @@ package retryablehttp
 
 import (
 	"net/http"
-	"net/url"
 	"strings"
 )
 
@@ -103,12 +102,4 @@ func isCredentialHeaderName(name string) bool {
 	}
 	// X-Api-Key, X-Client-Key and the like.
 	return strings.HasSuffix(name, "key")
-}
-
-// urlScheme is the scheme of a URL, or an empty string.
-func urlScheme(u *url.URL) string {
-	if u == nil {
-		return ""
-	}
-	return strings.ToLower(u.Scheme)
 }
