@@ -15,14 +15,41 @@ import (
 // chain that was ever on https is a downgrade for the rest of the chain,
 // including a later hop that is back on TLS: a plaintext response chose where
 // the chain went and can point at another TLS endpoint on the same hostname.
+//
+// A downgraded hop that still carries a request body is refused with
+// [http.ErrUseLastResponse] rather than replayed: net/http keeps the method and
+// the body across a 307 or a 308, so the body would travel in clear.
 func RedirectPolicy(next func(*http.Request, []*http.Request) error) func(*http.Request, []*http.Request) error {
 	return func(req *http.Request, via []*http.Request) error {
-		StripCredentialsOnDowngrade(req, via)
+		if isDowngrade(req, via) {
+			if hasRequestBody(req) {
+				return http.ErrUseLastResponse
+			}
+			StripCredentialsOnDowngrade(req, via)
+		}
 		if next != nil {
 			return next(req, via)
 		}
 		return nil
 	}
+}
+
+// isDowngrade reports whether req leaves TLS after a chain that was on https.
+func isDowngrade(req *http.Request, via []*http.Request) bool {
+	return req != nil && req.URL != nil && chainLeftTLS(req, via)
+}
+
+// hasRequestBody reports whether a hop still carries a request body. A nil
+// ContentLength on a non-nil body means unknown, not empty, and net/http
+// replays such a body across a 307 or a 308 when it has a GetBody.
+func hasRequestBody(req *http.Request) bool {
+	if req == nil {
+		return false
+	}
+	if req.Body != nil && req.Body != http.NoBody {
+		return true
+	}
+	return req.ContentLength > 0
 }
 
 // StripCredentialsOnDowngrade removes from req the credentials that must not
@@ -31,9 +58,13 @@ func RedirectPolicy(next func(*http.Request, []*http.Request) error) func(*http.
 // carries none stays, and so does a Host line, which names the target rather
 // than authenticating to it.
 func StripCredentialsOnDowngrade(req *http.Request, via []*http.Request) {
-	if req == nil || req.URL == nil || !chainLeftTLS(req, via) {
+	if !isDowngrade(req, via) {
 		return
 	}
+	// A Location can carry credentials as userinfo, and net/http turns them into
+	// an Authorization header of its own before the transport runs, so the header
+	// strip alone would leave them to be rebuilt from the URL.
+	req.URL.User = nil
 	for key := range req.Header {
 		name, _, _ := strings.Cut(key, ":")
 		if !isCredentialHeaderName(name) {

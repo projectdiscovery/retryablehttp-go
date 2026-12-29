@@ -2,8 +2,11 @@ package retryablehttp_test
 
 import (
 	"crypto/tls"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strings"
 	"testing"
 
 	retryablehttp "github.com/projectdiscovery/retryablehttp-go"
@@ -163,4 +166,63 @@ func TestRedirectDowngradeHoldsWhenTheChainReturnsToTLS(t *testing.T) {
 	require.Empty(t, seen.Get("Authorization"), "the authorization header came back on the TLS hop after a plaintext one")
 	require.Empty(t, seen.Get("X-Api-Key"), "the api key came back on the TLS hop after a plaintext one")
 	require.Equal(t, "trace-1", seen.Get("X-Trace-Id"), "a header that carries no credential stays")
+}
+
+// A Location can carry credentials as userinfo, and net/http turns them into an
+// Authorization header of its own before the transport runs.
+func TestRedirectDowngradeDropsLocationUserinfo(t *testing.T) {
+	var seen http.Header
+	destination := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = r.Header.Clone()
+	}))
+	defer destination.Close()
+
+	u, err := url.Parse(destination.URL + "/landing")
+	require.NoError(t, err)
+	u.User = url.UserPassword("locuser", "locpass")
+
+	origin := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, u.String(), http.StatusFound)
+	}))
+	defer origin.Close()
+
+	req, err := retryablehttp.NewRequest(http.MethodGet, origin.URL+"/start", nil)
+	require.NoError(t, err)
+	resp, err := insecureClient(nil).Do(req)
+	require.NoError(t, err)
+	_ = resp.Body.Close()
+
+	require.NotNil(t, seen, "the hop was never followed")
+	require.Empty(t, seen.Get("Authorization"), "Location userinfo became an Authorization header in clear")
+}
+
+// net/http keeps the method and the body across a 307 or a 308, so a downgraded
+// hop that still carries a body is refused rather than replayed.
+func TestRedirectDowngradeRefusesAReplayableBody(t *testing.T) {
+	for _, code := range []int{http.StatusTemporaryRedirect, http.StatusPermanentRedirect} {
+		var hit bool
+		destination := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			hit = true
+		}))
+		origin := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, destination.URL+"/landing", code)
+		}))
+
+		const body = "user=a&password=hunter2"
+		req, err := retryablehttp.NewRequest(http.MethodPost, origin.URL+"/login", strings.NewReader(body))
+		require.NoError(t, err)
+		req.GetBody = func() (io.ReadCloser, error) {
+			return io.NopCloser(strings.NewReader(body)), nil
+		}
+
+		resp, err := insecureClient(nil).Do(req)
+		require.NoError(t, err)
+		_ = resp.Body.Close()
+
+		require.False(t, hit, "the body was replayed in clear (code=%d)", code)
+		require.Equal(t, code, resp.StatusCode, "the redirecting response is what gets reported (code=%d)", code)
+
+		destination.Close()
+		origin.Close()
+	}
 }
