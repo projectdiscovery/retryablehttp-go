@@ -8,7 +8,6 @@ import (
 	"hash"
 	"io"
 	"net/http"
-	"slices"
 	"strings"
 )
 
@@ -20,8 +19,10 @@ type digestChallenge struct {
 	algorithm string
 	newHash   func() hash.Hash
 	sess      bool
-	// qop is the chosen quality of protection: "auth", "auth-int", or "" when
-	// the server offers none (RFC 2069).
+	// qop is the chosen quality of protection, spelled as the server offered
+	// it: a token matching "auth" or "auth-int", or "" when the server offers
+	// none (RFC 2069). The same token is sent in the Authorization header and
+	// used in the response hash (RFC 7616, sections 3.4 and 3.4.1).
 	qop      string
 	userhash bool
 }
@@ -71,11 +72,20 @@ func newDigestChallenge(p map[string]string) (digestChallenge, bool) {
 
 	if qop, ok := p["qop"]; ok {
 		offered := strings.FieldsFunc(qop, func(r rune) bool { return r == ',' || r == ' ' })
+		var auth, authInt string
+		for _, token := range offered {
+			switch {
+			case auth == "" && strings.EqualFold(token, "auth"):
+				auth = token
+			case authInt == "" && strings.EqualFold(token, "auth-int"):
+				authInt = token
+			}
+		}
 		switch {
-		case slices.Contains(offered, "auth"):
-			c.qop = "auth"
-		case slices.Contains(offered, "auth-int"):
-			c.qop = "auth-int"
+		case auth != "":
+			c.qop = auth
+		case authInt != "":
+			c.qop = authInt
 		default:
 			return digestChallenge{}, false
 		}
@@ -98,7 +108,7 @@ func (c digestChallenge) authorization(auth *Auth, method, uri string, body []by
 		ha1 = h(ha1, c.nonce, cnonce)
 	}
 	ha2 := h(method, uri)
-	if c.qop == "auth-int" {
+	if strings.EqualFold(c.qop, "auth-int") {
 		ha2 = h(method, uri, h(string(body)))
 	}
 
